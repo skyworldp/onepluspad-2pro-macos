@@ -2,6 +2,7 @@
 #include <IOKit/IOKitLib.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <stdint.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -19,6 +20,11 @@ static int read_pen_type(io_service_t device, int32_t *out) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && (!strcmp(argv[1], "pair") || !strcmp(argv[1], "unpair"))) {
+        CFStringRef name = !strcmp(argv[1], "pair") ? CFSTR("org.erhai.pend.pair") : CFSTR("org.erhai.pend.unpair");
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDistributedCenter(), name, NULL, NULL, true);
+        return 0;
+    }
     int change = 0;
     // Types 1..6 match StylusHid.h kPenTypeMax and stock oplus_bsp_tp_nt36536_noflash.ko
     // nvt_enable_pen_mode; bare "on" maps to type 1 (NVT_EXT_PEN_SCAN_ON = 0x10).
@@ -35,11 +41,11 @@ int main(int argc, char **argv) {
         } else if (argv[2][0] >= '1' && argv[2][0] <= '6' && argv[2][1] == '\0') {
             target = (int32_t)(argv[2][0] - '0');
         } else {
-            fprintf(stderr, "Usage: erhai-pen status|on [1-6]|off\n");
+            fprintf(stderr, "Usage: erhai-pen status|on [1-6]|off|pair|unpair (cancel and forget)\n");
             return 2;
         }
     } else {
-        fprintf(stderr, "Usage: erhai-pen status|on [1-6]|off\n");
+        fprintf(stderr, "Usage: erhai-pen status|on [1-6]|off|pair|unpair (cancel and forget)\n");
         return 2;
     }
     io_service_t device = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("ErhaiTouchHID"));

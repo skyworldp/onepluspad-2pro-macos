@@ -17,7 +17,7 @@ BINARIES = ('usr/local/bin/gop-shot', 'usr/local/bin/erhai-torch', 'usr/local/bi
             'usr/local/bin/erhai-camera', 'Applications/ErhaiCamera.app/Contents/MacOS/ErhaiCamera',
             'Applications/ErhaiStatus.app/Contents/MacOS/ErhaiStatus',
             'usr/local/bin/erhai-bench', 'usr/local/bin/boot-switch', 'usr/local/libexec/sm8750-usb-shell',
-            'usr/local/libexec/erhai-osk', 'usr/local/libexec/erhai-thermald',
+            'usr/local/libexec/erhai-osk', 'usr/local/libexec/erhai-pend', 'usr/local/libexec/erhai-thermald',
             'usr/local/libexec/ErhaiCameraExtension.systemextension/Contents/MacOS/ErhaiCameraExtension',
             'System/Library/Video/Plug-Ins/Sm8750VideoService.bundle/Contents/MacOS/Sm8750VideoService')
 DEV_BINARIES = ('usr/local/bin/erhai-bt-probe', 'usr/local/bin/erhai-abi-probe')
@@ -34,6 +34,7 @@ REQUIRED = (*BINARIES, *DEV_BINARIES, 'Applications/ErhaiCamera.app/Contents/Inf
             'Library/LaunchDaemons/org.erhai.thermald.plist',
             'Library/LaunchDaemons/org.erhai.camera.extension.plist',
             'Library/LaunchAgents/org.erhai.osk.plist',
+            'Library/LaunchAgents/org.erhai.pend.plist',
             'Library/LaunchAgents/org.erhai.status.plist')
 
 
@@ -106,7 +107,6 @@ def _container_compile():
     for name, folder, src_file, frameworks in [
         ('gop-shot', 'gop-shot', 'gop-shot.c', ('CoreFoundation', 'CoreGraphics', 'ImageIO')),
         ('erhai-torch', 'torch', 'erhai-torch.c', ('CoreFoundation', 'IOKit')),
-        ('erhai-pen', 'stylus', 'erhai-pen.c', ('CoreFoundation', 'IOKit')),
         ('erhai-bench', 'bench', 'erhai-bench.c', ('CoreFoundation', 'CoreGraphics', 'IOKit')),
     ]:
         source = PROJECT / 'userland' / folder
@@ -126,6 +126,8 @@ def _container_compile():
     subprocess.run([sys.executable, PROJECT / 'userland/usb-shell/build.py', work], check=True,
                    env=dict(os.environ, SDK=sdk, CC=cc, LD=ld, SIGNER=signer))
     subprocess.run([sys.executable, PROJECT / 'userland/osk/build.py', work], check=True,
+                   env=dict(os.environ, SDK=sdk, CC=cc, LD=ld, SIGNER=signer))
+    subprocess.run([sys.executable, PROJECT / 'userland/stylus/build.py', work], check=True,
                    env=dict(os.environ, SDK=sdk, CC=cc, LD=ld, SIGNER=signer))
     subprocess.run([sys.executable, PROJECT / 'userland/thermald/build.py', work], check=True,
                    env=dict(os.environ, SDK=sdk, CC=cc, LD=ld, SIGNER=signer))
