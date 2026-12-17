@@ -100,12 +100,20 @@ inline void nativeCancel(NativeRouter &r, NativeOut &o)
 }
 
 inline void nativeUpdate(NativeRouter &r, const NativeContact *c, unsigned n, int32_t panelW, int32_t panelH,
-                         NativeOut &o)
+                         NativeOut &o, bool penInRange = false)
 {
   o = NativeOut{};
   // Slots a lift emptied on the previous frame are free from this frame on.
   for (NativeSlotRec &k : r.slot)
     if (k.state == NativeSlotState::lifting) k = NativeSlotRec{};
+  // Mirror Linux drivers/hid/wacom_wac.c (report_touch_events / wacom_tpc_mt_touch): suppress
+  // capacitive touch while the active stylus is in range, cancelling active touches with
+  // Tip + Untouch and keeping resting contacts blocked until all contacts lift.
+  if (penInRange) {
+    detail::nativeCancelAll(r, o);
+    r.blocked = n > 0;
+    return;
+  }
   if (r.blocked) {
     if (n == 0) r.blocked = false;
     return;

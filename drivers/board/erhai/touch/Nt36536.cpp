@@ -295,7 +295,7 @@ class ErhaiTouchHID : public IOService {
     void nativeDeferred(uint64_t now);
     void deliverNative(const NativeOut &o);
     void publishNativeProps();
-    void processContacts(const InjectPoint *pts, unsigned count);
+    void processContacts(const InjectPoint *pts, unsigned count, bool penInRange = false);
     void cancelAllTouches();
     void playInject();
     void kickWorker() {
@@ -691,7 +691,7 @@ void ErhaiTouchHID::cancelAllTouches() {
     deliverNative(no);
 }
 
-void ErhaiTouchHID::processContacts(const InjectPoint *pts, unsigned count) {
+void ErhaiTouchHID::processContacts(const InjectPoint *pts, unsigned count, bool penInRange) {
     unsigned mask = 0;
     NativeContact nc[10];
     unsigned outCount = 0;
@@ -702,10 +702,13 @@ void ErhaiTouchHID::processContacts(const InjectPoint *pts, unsigned count) {
         nc[outCount++] = NativeContact{uint8_t(id), pts[i].palm, pts[i].px, pts[i].py};
     }
     contactsDown = outCount != 0;
-    if (outCount) { sm8750_cpu_input_boost(); sm8750_gpu_input_boost(); }
+    if (outCount && !penInRange && !nativeRouter.blocked) {
+        sm8750_cpu_input_boost();
+        sm8750_gpu_input_boost();
+    }
     if (!screen) return;
     NativeOut no;
-    nativeUpdate(nativeRouter, nc, outCount, height, width, no);
+    nativeUpdate(nativeRouter, nc, outCount, height, width, no, penInRange);
     deliverNative(no);
 }
 
@@ -937,7 +940,7 @@ bool ErhaiTouchHID::report() {
         mask |= 1u << (id - 1);
         pts[count++] = InjectPoint{uint8_t(id), false, y, width - 1 - x};
     }
-    processContacts(pts, count);
+    processContacts(pts, count, (penReport[1] & erhaitouch::stylus::kInRange) != 0);
     return true;
 }
 

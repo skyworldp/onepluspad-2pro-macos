@@ -326,13 +326,13 @@ struct Rig {
         }
         for (unsigned i = 0; i < o.noteCount; ++i) notes.push_back(o.notes[i]);
     }
-    void frame(const std::vector<InjectPoint> &pts) {
+    void frame(const std::vector<InjectPoint> &pts, bool penInRange = false) {
         NativeContact c[kScreenSlots + 2];
         const unsigned n = pts.size() < (kScreenSlots + 2) ? unsigned(pts.size()) : (kScreenSlots + 2);
         for (unsigned i = 0; i < n; ++i)
             c[i] = NativeContact{pts[i].id, pts[i].palm, pts[i].px, pts[i].py};
         NativeOut o;
-        nativeUpdate(r, c, n, kPanelW, kPanelH, o);
+        nativeUpdate(r, c, n, kPanelW, kPanelH, o, penInRange);
         take(o);
     }
     void lift(unsigned n = 2) { for (unsigned i = 0; i < n; ++i) frame({}); }
@@ -467,6 +467,58 @@ static void testPalmsAndCancel() {
     }
 }
 
+static void testPenProximitySuppression() {
+    // Active finger followed before stylus enters proximity: cancelled with Tip + Untouch
+    // and kept blocked while resting after the stylus leaves until all contacts lift.
+    {
+        Rig rig;
+        rig.frame({{1, false, 1000, 1000}});
+        CHECK(rig.r.downs == 1 && rig.r.cancels == 0 && !rig.r.blocked);
+        rig.frame({{1, false, 1010, 1000}}, /*penInRange=*/true);
+        CHECK(rig.r.cancels == 1 && rig.r.blocked && rig.count(NativeNoteKind::cancel) == 1);
+        CHECK(rig.events.size() == 3);
+        CHECK((rig.events[1].children.front().mask & kMaskCancel) != 0);
+        CHECK(!rig.events[2].children.front().touch);
+        // Stylus leaves while the palm is still resting: no phantom tap.
+        const size_t reportsBefore = rig.reports.size();
+        rig.frame({{1, false, 1015, 1000}}, /*penInRange=*/false);
+        CHECK(rig.reports.size() == reportsBefore && rig.r.blocked);
+        // Once all contacts lift, normal finger touch resumes immediately.
+        rig.frame({}, /*penInRange=*/false);
+        CHECK(!rig.r.blocked && nativeIdle(rig.r));
+        rig.frame({{2, false, 1200, 1000}}, /*penInRange=*/false);
+        rig.lift();
+        CHECK(rig.r.downs == 2 && rig.r.ups == 1 && rig.m.overloads == 0);
+    }
+    // Palm lands while stylus is already in proximity: zero reports emitted while in range
+    // and zero phantom tap when the stylus leaves before the palm lifts.
+    {
+        Rig rig;
+        rig.frame({{1, false, 1500, 1200}}, /*penInRange=*/true);
+        rig.frame({{1, false, 1510, 1200}, {2, false, 1600, 1200}}, /*penInRange=*/true);
+        CHECK(rig.reports.empty() && rig.r.downs == 0 && rig.r.cancels == 0 && rig.r.blocked);
+        rig.frame({{1, false, 1515, 1200}}, /*penInRange=*/false);
+        CHECK(rig.reports.empty() && rig.r.downs == 0 && rig.r.blocked);
+        rig.frame({}, /*penInRange=*/false);
+        CHECK(!rig.r.blocked && nativeIdle(rig.r));
+        rig.frame({{3, false, 2000, 800}}, /*penInRange=*/false);
+        rig.lift();
+        CHECK(rig.r.downs == 1 && rig.r.ups == 1 && rig.m.overloads == 0);
+    }
+    // Stylus hovers over empty glass or palm lifts before stylus leaves: next finger works
+    // immediately with zero blocked frames.
+    {
+        Rig rig;
+        rig.frame({{1, false, 1000, 1000}}, /*penInRange=*/true);
+        CHECK(rig.r.blocked);
+        rig.frame({}, /*penInRange=*/true);
+        CHECK(!rig.r.blocked && nativeIdle(rig.r));
+        rig.frame({{2, false, 1100, 1000}}, /*penInRange=*/false);
+        rig.lift();
+        CHECK(rig.r.downs == 1 && rig.r.ups == 1 && rig.r.cancels == 0);
+    }
+}
+
 static void testPanelCorners() {
     const InjectPoint corners[] = {
         {1, false, 0, 0},
@@ -553,6 +605,7 @@ int main() {
     testTapAndDrag();
     testMultiFingerAndOverflow();
     testPalmsAndCancel();
+    testPenProximitySuppression();
     testPanelCorners();
     testInjectParserAndPlayback();
     if (failures) {
